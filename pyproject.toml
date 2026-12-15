@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "readme-doctor"
+version = "0.1.0"
+description = "Check README quality: score 0-100, grade, what's missing, and how to fix it. English and Chinese."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "pei" }]
+keywords = ["readme", "github", "open-source", "cli", "documentation", "linter"]
+classifiers = [
+    "Environment :: Console",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Documentation",
+    "Topic :: Software Development",
+]
+
+[project.scripts]
+readme-doctor = "readme_doctor.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/zaoqibushuijiao-ctrl/readme-doctor"
+Issues = "https://github.com/zaoqibushuijiao-ctrl/readme-doctor/issues"
+
+[tool.setuptools.packages.find]
+include = ["readme_doctor*"]
