@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>readme-doctor · README 质量检查</title>
+<meta name="description" content="给 README 打 0–100 分，告诉你缺什么、每一项怎么改。粘贴文本或填 GitHub 仓库即可检查。">
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0 auto; max-width: 720px; padding: 20px 16px 40px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    line-height: 1.6;
+  }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  .sub { opacity: .75; margin: 0 0 20px; }
+  label { display: block; font-weight: 600; margin: 18px 0 6px; }
+  textarea, input[type="text"] {
+    width: 100%; padding: 10px; font-size: 16px; border-radius: 8px;
+    border: 1px solid #8886; background: transparent; color: inherit;
+  }
+  textarea { min-height: 180px; font-family: ui-monospace, Menlo, monospace; }
+  button {
+    display: block; width: 100%; margin-top: 10px; padding: 12px;
+    font-size: 16px; font-weight: 600; border: 0; border-radius: 8px;
+    background: #2563eb; color: #fff; cursor: pointer;
+  }
+  button:disabled { opacity: .5; }
+  .score { font-size: 2.4rem; font-weight: 800; margin: 24px 0 0; }
+  .grade { font-size: 1.1rem; opacity: .8; margin-bottom: 12px; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #8884; }
+  td.pts { text-align: right; white-space: nowrap; }
+  .error { color: #dc2626; }
+  footer { margin-top: 36px; font-size: .92rem; opacity: .85; }
+  footer a { color: inherit; }
+  .sisters a { display: inline-block; margin: 2px 10px 2px 0; }
+</style>
+</head>
+<body>
+<h1>🩺 readme-doctor</h1>
+<p class="sub">给 README 打 0–100 分，告诉你缺什么、每一项怎么改。
+中英文关键词都认，检查逻辑与命令行版一致。</p>
+
+<label for="repo">方式一：填 GitHub 仓库（owner/repo 或完整链接）</label>
+<input type="text" id="repo" placeholder="例如 psf/black" autocomplete="off">
+<button id="check-repo" type="button">检查这个仓库</button>
+
+<label for="text">方式二：粘贴 README 文本</label>
+<textarea id="text" placeholder="把 README 全文粘贴到这里……"></textarea>
+<button id="check-text" type="button">检查粘贴的文本</button>
+
+<div id="result" aria-live="polite"></div>
+
+<footer>
+  <p>📖 <a href="https://github.com/zaoqibushuijiao-ctrl/readme-doctor/blob/main/TUTORIAL.zh-CN.md">中文教程</a>
+  · 🏠 <a href="https://github.com/zaoqibushuijiao-ctrl/readme-doctor">项目主页（GitHub）</a></p>
+  <p class="sisters">姊妹项目：
+    <a href="https://zaoqibushuijiao-ctrl.github.io/should-i-clone/">should-i-clone</a>
+    <a href="https://zaoqibushuijiao-ctrl.github.io/clone-size/">clone-size</a>
+    <a href="https://zaoqibushuijiao-ctrl.github.io/still-alive/">still-alive</a>
+    <a href="https://zaoqibushuijiao-ctrl.github.io/api-bill/">api-bill</a>
+  </p>
+</footer>
+
+<script>
+"use strict";
+// Scoring logic mirrored from readme_doctor/core.py — keep in sync.
+const CHECKS = [
+  ["title", 10, "标题（一级标题）", "在第一行加一级标题：`# 项目名`。"],
+  ["intro", 12, "一句话介绍", "在标题下面加一段简短介绍，说明这个项目做什么、给谁用（至少约 30 个字）。"],
+  ["install", 15, "安装步骤", "加一个 `## 安装`（或 `## Install`）小节，写明确切的安装命令，例如 `pip install 你的包名`。"],
+  ["usage", 15, "用法示例 / 代码块", "加一个 `## 用法`（或 `## Usage`）小节，放一段可直接复制运行的代码块示例。"],
+  ["license", 10, "许可证", "写明许可证（例如 `## 许可证` + `MIT`），并附上 LICENSE 文件，让别人知道能不能用你的代码。"],
+  ["badges_screenshot", 8, "徽章或截图", "在顶部加徽章（shields.io）或截图/GIF，让访客一眼看到项目状态和实际效果。"],
+  ["contributing", 7, "贡献指南链接", "链接 CONTRIBUTING.md（或加 `## 贡献` 小节），告诉别人怎么参与。"],
+  ["faq_docs", 8, "FAQ / 文档链接", "链接更完整的文档、教程或 FAQ（`## 常见问题`），回答 README 里讲不完的问题。"],
+  ["features", 8, "特性列表", "加一个 `## 特性`（或 `## Features`）小节（或至少 3 条列表），列出项目能做什么。"],
+  ["structure", 7, "结构（多个二级标题）", "把 README 拆成至少 3 个 `##` 小节（例如 特性 / 安装 / 用法），方便快速浏览。"]
+];
+const KEYWORDS = {
+  install: ["install", "installation", "setup", "getting started", "quick start", "quickstart", "安装", "快速开始", "上手", "部署"],
+  usage: ["usage", "how to use", "example", "examples", "用法", "使用方法", "使用说明", "示例", "例子", "怎么用"],
+  license: ["license", "licence", "mit license", "apache", "gpl", "bsd", "许可证", "开源协议", "授权协议"],
+  contributing: ["contributing", "contribute", "贡献", "参与开发", "参与贡献"],
+  faq_docs: ["faq", "frequently asked", "documentation", "docs", "tutorial", "常见问题", "文档", "教程", "使用手册"],
+  features: ["features", "feature", "特性", "功能", "特点", "亮点"]
+};
+const hasAny = (lower, kws) => kws.some(kw => lower.includes(kw));
+
+function headings(text) {
+  const result = [];
+  let inFence = false;
+  for (const line of text.split(/\r?\n/)) {
+    const s = line.trim();
+    if (s.startsWith("```") || s.startsWith("~~~")) { inFence = !inFence; continue; }
+    if (inFence) continue;
+    const m = line.match(/^(#{1,6})\s+(.+?)\s*#*\s*$/);
+    if (m) result.push([m[1].length, m[2].trim()]);
+  }
+  return result;
+}
+
+function introText(text) {
+  let inFence = false;
+  for (const line of text.split(/\r?\n/)) {
+    const s = line.trim();
+    if (s.startsWith("```") || s.startsWith("~~~")) { inFence = !inFence; continue; }
+    if (inFence || !s) continue;
+    if (s.startsWith("#") || s.startsWith("![") || s.startsWith("[![") ||
+        s.startsWith("<") || s.startsWith("|") || s.startsWith("---")) continue;
+    const cleaned = s.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+                     .replace(/\*/g, "").replace(/`/g, "").trim();
+    if (cleaned) return cleaned;
+  }
+  return "";
+}
+
+function analyze(text) {
+  text = text || "";
+  const lower = text.toLowerCase();
+  const hs = headings(text);
+  const h1 = hs.filter(h => h[0] === 1).length;
+  const h2 = hs.filter(h => h[0] === 2).length;
+  const intro = introText(text);
+  const hasCode = /^```/m.test(text) || /^(?: {4}|\t)\S/m.test(text);
+  const bullets = (text.match(/^\s*[-*+]\s+\S/gm) || []).length;
+  const hasImage = /!\[[^\]]*\]\([^)]+\)/.test(text) || /<img\b/.test(lower) ||
+                   lower.includes("shields.io") || lower.includes("badge");
+  const earned = {
+    title: h1 ? 10 : 0,
+    intro: intro.length >= 30 ? 12 : (intro.length >= 10 ? 6 : 0),
+    install: hasAny(lower, KEYWORDS.install) ? 15 : 0,
+    usage: (hasAny(lower, KEYWORDS.usage) ? 7 : 0) + (hasCode ? 8 : 0),
+    license: hasAny(lower, KEYWORDS.license) ? 10 : 0,
+    badges_screenshot: hasImage ? 8 : 0,
+    contributing: hasAny(lower, KEYWORDS.contributing) ? 7 : 0,
+    faq_docs: hasAny(lower, KEYWORDS.faq_docs) ? 8 : 0,
+    features: (hasAny(lower, KEYWORDS.features) || bullets >= 3) ? 8 : 0,
+    structure: h2 >= 3 ? 7 : (h2 === 2 ? 4 : (h2 ? 2 : 0))
+  };
+  const checks = CHECKS.map(([id, max, label, advice]) => ({
+    id, max, label, advice, points: earned[id], passed: earned[id] === max
+  }));
+  const score = checks.reduce((sum, c) => sum + c.points, 0);
+  const grade = score >= 90 ? ["A", "优秀"] : score >= 80 ? ["B", "良好"] :
+                score >= 65 ? ["C", "及格"] : score >= 50 ? ["D", "较弱"] : ["F", "很差"];
+  return { score, grade, checks };
+}
+
+function esc(s) {
+  return s.replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+}
+
+function render(report, source) {
+  const missing = report.checks.filter(c => !c.passed);
+  let html = '<p class="score">' + report.score + ' / 100</p>' +
+    '<p class="grade">等级 ' + report.grade[0] + '（' + report.grade[1] + '）' +
+    (source ? ' · 来源：' + esc(source) : '') + '</p><table>' +
+    '<tr><th>状态</th><th>检查项</th><th style="text-align:right">得分</th></tr>';
+  for (const c of report.checks) {
+    html += '<tr><td>' + (c.passed ? '✅' : '❌') + '</td><td>' + esc(c.label) +
+            '</td><td class="pts">' + c.points + '/' + c.max + '</td></tr>';
+  }
+  html += '</table>';
+  if (!missing.length) {
+    html += '<p>没有缺失项——这份 README 通过了全部检查。🎉</p>';
+  } else {
+    html += '<h2>改进建议</h2><ul>';
+    for (const c of missing) {
+      html += '<li><strong>' + esc(c.label) + '</strong>：' + esc(c.advice) + '</li>';
+    }
+    html += '</ul>';
+  }
+  document.getElementById('result').innerHTML = html;
+  document.getElementById('result').scrollIntoView({ behavior: 'smooth' });
+}
+
+function showError(msg) {
+  document.getElementById('result').innerHTML =
+    '<p class="error">' + esc(msg) + '</p>';
+}
+
+function parseRepo(value) {
+  value = (value || '').trim();
+  let m = value.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:[/?#].*)?$/);
+  if (m) return [m[1], m[2]];
+  m = value.match(/^([\w.-]+)\/([\w.-]+)$/);
+  if (m) return [m[1], m[2]];
+  return null;
+}
+
+document.getElementById('check-text').addEventListener('click', () => {
+  const text = document.getElementById('text').value;
+  if (!text.trim()) { showError('请先粘贴 README 文本。'); return; }
+  render(analyze(text), '粘贴的文本');
+});
+
+document.getElementById('check-repo').addEventListener('click', async (ev) => {
+  const repo = parseRepo(document.getElementById('repo').value);
+  if (!repo) { showError('格式不对：请输入 owner/repo 或完整的 GitHub 链接。'); return; }
+  const btn = ev.currentTarget;
+  btn.disabled = true;
+  btn.textContent = '检查中……';
+  try {
+    const resp = await fetch(
+      'https://api.github.com/repos/' + repo[0] + '/' + repo[1] + '/readme',
+      { headers: { 'Accept': 'application/vnd.github.raw+json' } }
+    );
+    if (resp.status === 404) {
+      showError('找不到 ' + repo[0] + '/' + repo[1] + '：仓库不存在、私有，或没有 README。');
+    } else if (resp.status === 403 || resp.status === 429) {
+      showError('GitHub API 请求太频繁（未登录约 60 次/小时）。稍后再试，或改用粘贴文本。');
+    } else if (!resp.ok) {
+      showError('GitHub API 出错：HTTP ' + resp.status);
+    } else {
+      render(analyze(await resp.text()), repo[0] + '/' + repo[1]);
+    }
+  } catch (e) {
+    showError('网络出错：' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '检查这个仓库';
+  }
+});
+</script>
+</body>
+</html>
